@@ -1,0 +1,2087 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartStock - ระบบจัดการสต็อกสินค้า</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: {
+                            50: '#FAF9F6',
+                            100: '#F3F1EA',
+                            200: '#E7E3D7',
+                            300: '#D8D1BF',
+                        },
+                        sage: {
+                            50: '#F0F5F3',
+                            100: '#DDEAE5',
+                            500: '#3D7A6E',
+                            600: '#2F6358',
+                            700: '#254F46',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Sarabun', 'Inter', sans-serif; background-color: #FAF9F6; color: #1F2937; }
+        .print-only { display: none; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; color: black; }
+            .po-print-page { page-break-after: always; padding-bottom: 12px; }
+            .po-print-page:last-child { page-break-after: auto; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-cream-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-sage-600 text-white flex items-center justify-center shadow-sm">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 2.5 20 7v10l-8 4.5L4 17V7l8-4.5Z" />
+                            <path d="M12 12 20 7" />
+                            <path d="M12 12v9.5" />
+                            <path d="M12 12 4 7" />
+                            <circle cx="17.5" cy="6.5" r="2.2" fill="currentColor" stroke="none" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold text-gray-900 leading-tight">SmartStock</h1>
+                        <p class="text-[11px] text-gray-500 hidden sm:block">ระบบจัดการสต็อกสินค้า (รองรับรายการจำนวนมาก)</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="handleAdminLockClick()" id="admin-lock-btn" class="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
+                        <span id="admin-lock-label">ปลดล็อกราคา</span>
+                    </button>
+                    <button type="button" onclick="openBulkAddModal()" class="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="table-2" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">เพิ่มหลายรายการ</span>
+                    </button>
+                    <button type="button" onclick="openProductModal()" class="px-3 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-sm transition-colors">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>เพิ่มสินค้า</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs Navigation -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-cream-100 overflow-x-auto">
+            <nav class="flex space-x-1 py-1.5 min-w-max">
+                <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors bg-sage-50 text-sage-700">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i> แดชบอร์ด
+                </button>
+                <button type="button" onclick="switchTab('products')" id="nav-products" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100">
+                    <i data-lucide="package" class="w-4 h-4"></i> จัดการรายการสินค้า
+                </button>
+                <button type="button" onclick="switchTab('batch')" id="nav-batch" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4"></i> รับเข้า - เบิกออก (ใบงาน)
+                </button>
+                <button type="button" onclick="switchTab('po')" id="nav-po" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100">
+                    <i data-lucide="shopping-cart" class="w-4 h-4"></i> สั่งซื้อ / ใบขอราคา
+                </button>
+                <button type="button" onclick="switchTab('history')" id="nav-history" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100">
+                    <i data-lucide="history" class="w-4 h-4"></i> ประวัติความเคลื่อนไหว
+                </button>
+                <button type="button" onclick="switchTab('reports')" id="nav-reports" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> สำรองข้อมูล / รายงาน
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 no-print">
+
+        <!-- Auto Backup Reminder Banner -->
+        <div id="backup-reminder-banner" class="hidden mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm text-amber-900">
+                <i data-lucide="hard-drive-download" class="w-5 h-5 text-amber-600 shrink-0"></i>
+                <span id="backup-reminder-text">แนะนำให้สำรองข้อมูลเป็นประจำ เพื่อป้องกันข้อมูลสูญหายหากล้างแคชเบราว์เซอร์</span>
+            </div>
+            <div class="flex items-center gap-2 self-end sm:self-auto">
+                <button type="button" onclick="exportBackupJSON()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> สำรองข้อมูลทันที
+                </button>
+                <button type="button" onclick="dismissBackupBanner()" class="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg" title="ซ่อนชั่วคราว">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="tab-section space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-gray-500">รายการสินค้าทั้งหมด</span>
+                        <span class="p-2 rounded-xl bg-sage-50 text-sage-600"><i data-lucide="package" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="kpi-total-items" class="text-2xl font-bold text-gray-900 mt-2">0</p>
+                    <p class="text-xs text-gray-400 mt-1">รายการในคลัง</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-gray-500">จำนวนคงเหลือรวม</span>
+                        <span class="p-2 rounded-xl bg-blue-50 text-blue-600"><i data-lucide="layers" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="kpi-total-qty" class="text-2xl font-bold text-gray-900 mt-2">0</p>
+                    <p class="text-xs text-gray-400 mt-1">หน่วยรวมทุกสินค้า</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-gray-500">มูลค่าสต็อก (ราคาทุน)</span>
+                        <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600"><i data-lucide="banknote" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="kpi-total-value" class="text-2xl font-bold text-gray-900 mt-2">***</p>
+                    <p class="text-xs text-gray-400 mt-1">คำนวณจากทุน × คงเหลือ</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-gray-500">สินค้าใกล้หมด</span>
+                        <span class="p-2 rounded-xl bg-amber-50 text-amber-600"><i data-lucide="alert-triangle" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="kpi-low-stock" class="text-2xl font-bold text-amber-600 mt-2">0</p>
+                    <p class="text-xs text-gray-400 mt-1">ต่ำกว่าหรือเท่ากับจุดสั่งซื้อ</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-gray-500">ใกล้หมดอายุ / หมดอายุ</span>
+                        <span class="p-2 rounded-xl bg-rose-50 text-rose-600"><i data-lucide="calendar-clock" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="kpi-expiring-count" class="text-2xl font-bold text-rose-600 mt-2">0</p>
+                    <p class="text-xs text-gray-400 mt-1">ภายใน 90 วัน (รวมหมดอายุ)</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Category Chart -->
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <h2 class="text-sm font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-sage-600"></i> สัดส่วนมูลค่าสินค้าตามหมวดหมู่
+                    </h2>
+                    <div id="category-chart" class="space-y-3"></div>
+                </div>
+
+                <!-- Low Stock List -->
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="bell-ring" class="w-4 h-4 text-amber-500"></i> รายการที่ควรสั่งซื้อเพิ่ม
+                        </h2>
+                        <button type="button" onclick="switchTab('po')" class="text-xs text-sage-600 hover:underline font-medium">ไปหน้าสั่งซื้อ →</button>
+                    </div>
+                    <div id="low-stock-list" class="divide-y divide-cream-100 max-h-72 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- Expiring Products / Lot Alert Section -->
+            <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+                        <i data-lucide="calendar-clock" class="w-4 h-4 text-rose-500"></i> แจ้งเตือนสินค้า / Lot ใกล้หมดอายุ (ภายใน 90 วัน)
+                    </h2>
+                    <div class="flex items-center gap-2 text-[11px]">
+                        <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">หมดอายุ / ≤ 30 วัน</span>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">31–90 วัน</span>
+                    </div>
+                </div>
+                <div id="expiring-list" class="divide-y divide-cream-100 max-h-72 overflow-y-auto"></div>
+            </div>
+        </section>
+
+        <!-- TAB 2: PRODUCTS -->
+        <section id="tab-products" class="tab-section hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border border-cream-200 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="prod-search" oninput="renderProductsTable()" placeholder="ค้นหารหัสสินค้า, ชื่อสินค้า หรือบริษัทที่สั่งซื้อ..." class="w-full pl-10 pr-4 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sage-500/30 focus:border-sage-500">
+                    </div>
+                    <select id="prod-cat-filter" onchange="renderProductsTable()" class="px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sage-500/30">
+                        <option value="">ทุกหมวดหมู่</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="openBulkAddModal()" class="flex-1 sm:flex-none px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5">
+                        <i data-lucide="table-2" class="w-4 h-4"></i> เพิ่มหลายรายการ
+                    </button>
+                    <button type="button" onclick="openProductModal()" class="flex-1 sm:flex-none px-3.5 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-1.5">
+                        <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มสินค้า
+                    </button>
+                    <button type="button" onclick="openDeleteAllModal()" class="flex-1 sm:flex-none px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> ลบทั้งหมด
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden">
+                <div class="w-full">
+                    <table class="w-full table-fixed text-xs sm:text-sm text-left break-words">
+                        <thead class="text-[11px] sm:text-xs text-gray-500 bg-cream-50 border-b border-cream-200">
+                            <tr>
+                                <th class="px-2 py-3 w-[8%]">รหัส</th>
+                                <th class="px-2 py-3 w-[17%]">ชื่อสินค้า</th>
+                                <th class="px-2 py-3 w-[9%]">หมวดหมู่</th>
+                                <th class="px-2 py-3 w-[11%]">บริษัทที่สั่งซื้อ</th>
+                                <th class="px-2 py-3 w-[11%] text-center">Lot / EXP.</th>
+                                <th class="px-2 py-3 w-[6%] text-right">ทุน</th>
+                                <th class="px-2 py-3 w-[6%] text-right">ขาย</th>
+                                <th class="px-2 py-3 w-[10%] text-right">กำไร (หัก 15%)</th>
+                                <th class="px-2 py-3 w-[7%] text-center">คงเหลือ</th>
+                                <th class="px-2 py-3 w-[6%] text-center">Min/Max</th>
+                                <th class="px-2 py-3 w-[9%] text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="products-tbody" class="divide-y divide-cream-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: BATCH STOCK IN / OUT -->
+        <section id="tab-batch" class="tab-section hidden space-y-4">
+            <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="arrow-left-right" class="w-5 h-5 text-sage-600"></i> บันทึกรับเข้า - เบิกออก (แบบใบงาน)
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">รองรับการทำรายการพร้อมกันหลายรายการ (50+ รายการในใบเดียว)</p>
+                    </div>
+                    <div class="inline-flex p-1 bg-cream-100 rounded-xl self-start sm:self-auto">
+                        <button type="button" id="btn-type-in" onclick="setBatchType('in')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white shadow-sm transition-all flex items-center gap-1.5">
+                            <i data-lucide="arrow-down-left" class="w-4 h-4"></i> รับเข้าสต็อก
+                        </button>
+                        <button type="button" id="btn-type-out" onclick="setBatchType('out')" class="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:text-gray-900 transition-all flex items-center gap-1.5">
+                            <i data-lucide="arrow-up-right" class="w-4 h-4"></i> เบิกออกสต็อก
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">เลขที่เอกสาร</label>
+                        <input type="text" id="batch-doc-no" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm font-mono font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">ผู้ทำรายการ</label>
+                        <input type="text" id="batch-user" value="เจ้าหน้าที่คลัง" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">หมายเหตุเอกสาร</label>
+                        <input type="text" id="batch-note" placeholder="เช่น รับของรอบเช้า / เบิกหน้าร้าน" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                </div>
+
+                <!-- Tool Switcher -->
+                <div class="border-t border-cream-100 pt-3">
+                    <div class="flex gap-4 border-b border-cream-200 mb-3">
+                        <button type="button" id="batch-tab-search" onclick="switchBatchTool('search')" class="pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5">
+                            <i data-lucide="search" class="w-4 h-4"></i> ค้นหาเพิ่มทีละรายการ
+                        </button>
+                        <button type="button" id="batch-tab-paste" onclick="switchBatchTool('paste')" class="pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5">
+                            <i data-lucide="clipboard-paste" class="w-4 h-4"></i> วางรายการจาก Excel
+                        </button>
+                    </div>
+
+                    <div id="batch-tool-search" class="relative">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="text" id="batch-search-input" oninput="handleBatchAutocomplete()" onkeydown="handleBatchSearchKeydown(event)" placeholder="พิมพ์รหัสสินค้าหรือชื่อสินค้าแล้วกด Enter หรือเลือกจากรายการ..." class="w-full pl-10 pr-4 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sage-500/30 focus:border-sage-500">
+                        </div>
+                        <div id="batch-autocomplete-list" class="hidden absolute left-0 right-0 mt-1 bg-white border border-cream-200 rounded-xl shadow-lg z-20 max-h-60 overflow-y-auto divide-y divide-cream-100"></div>
+                    </div>
+
+                    <div id="batch-tool-paste" class="hidden space-y-2.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <p class="text-xs text-gray-600">
+                                วางข้อมูลคั่นด้วย Tab หรือ Comma: <code class="bg-cream-100 px-1.5 py-0.5 rounded text-sage-700 font-semibold">รหัสสินค้า หรือ ชื่อสินค้า [Tab/Comma] จำนวน [Tab/Comma] หมายเหตุ</code>
+                            </p>
+                            <button type="button" onclick="fillSampleBatchPaste()" class="text-xs text-sage-600 hover:underline font-medium">ใส่ข้อมูลตัวอย่าง</button>
+                        </div>
+                        <textarea id="batch-paste-area" rows="4" placeholder="MED-001	10	ด่วน&#10;ผ้าก๊อซพับปลอดเชื้อ 3x3 นิ้ว	5" class="w-full p-3 bg-cream-50 border border-cream-300 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-sage-500/30"></textarea>
+                        <div class="flex justify-end">
+                            <button type="button" onclick="parseBatchPaste()" class="px-4 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i> ดึงเข้าใบงาน
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3 bg-cream-50 border-b border-cream-200 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-bold text-gray-800">รายการในใบงาน (<span id="batch-count-label">0</span>)</span>
+                        <span id="batch-warning-badge" class="hidden px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-semibold">มีรายการต้องตรวจสอบ</span>
+                    </div>
+                    <button type="button" onclick="clearBatchItems()" class="text-xs text-red-600 hover:underline font-medium">ล้างรายการทั้งหมด</button>
+                </div>
+                <div class="w-full">
+                    <table class="w-full table-fixed text-xs sm:text-sm text-left break-words">
+                        <thead class="text-[11px] sm:text-xs text-gray-500 bg-cream-50 border-b border-cream-200">
+                            <tr>
+                                <th class="px-2 py-3 text-center w-[6%]">#</th>
+                                <th class="px-2 py-3 w-[28%]">ชื่อสินค้า</th>
+                                <th class="px-2 py-3 text-center w-[13%]">คงเหลือเดิม</th>
+                                <th class="px-2 py-3 text-center w-[13%]">จำนวน</th>
+                                <th class="px-2 py-3 text-center w-[13%]">คงเหลือใหม่</th>
+                                <th class="px-2 py-3 w-[20%]">หมายเหตุ</th>
+                                <th class="px-2 py-3 text-center w-[7%]">ลบ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="batch-tbody" class="divide-y divide-cream-100">
+                            <tr><td colspan="7" class="py-12 text-center text-gray-400">ยังไม่มีรายการในใบงาน กรุณาค้นหาหรือวางข้อมูลจาก Excel ด้านบน</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-5 py-4 bg-cream-50 border-t border-cream-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-sm text-gray-700">
+                        รวมทั้งหมด <strong id="batch-summary-items">0</strong> รายการ · จำนวนหน่วยรวม <strong id="batch-summary-qty" class="text-sage-700">0</strong>
+                    </div>
+                    <button type="button" onclick="confirmBatchSubmit()" class="px-5 py-2.5 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> ยืนยันบันทึกใบงาน
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: PURCHASE ORDER / QUOTATION -->
+        <section id="tab-po" class="tab-section hidden space-y-4">
+            <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="file-text" class="w-5 h-5 text-sage-600"></i> ระบบสั่งซื้อสินค้า & ออกใบขอราคา (PO / RFQ)
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">คำนวณจำนวนที่ควรสั่งซื้ออัตโนมัติจากระดับ <strong>Max - คงเหลือ</strong> สำหรับสินค้าที่ต่ำกว่าจุดสั่งซื้อ (Min)</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="loadLowStockToPO()" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i> ดึงสินค้าใกล้หมดอัตโนมัติ
+                        </button>
+                        <button type="button" onclick="clearPOItems()" class="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-xs font-medium">
+                            ล้างรายการ
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 border-b border-cream-200 pt-1">
+                    <button type="button" id="po-subtab-btn-catalog" onclick="switchPOSubTab('catalog')" class="px-4 py-2 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5">
+                        <i data-lucide="check-square" class="w-4 h-4"></i> ติ๊กเลือกรายการสินค้า
+                    </button>
+                    <button type="button" id="po-subtab-btn-summary" onclick="switchPOSubTab('summary')" class="px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-1.5">
+                        <i data-lucide="file-text" class="w-4 h-4"></i> สรุปใบสั่งซื้อ (<span id="po-subtab-count">0</span>)
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">เลขที่เอกสาร</label>
+                        <input type="text" id="po-doc-no" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm font-mono font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">ประเภทเอกสาร</label>
+                        <select id="po-doc-type" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                            <option value="ใบขอราคา (RFQ)">ใบขอราคา (RFQ)</option>
+                            <option value="ใบสั่งซื้อสินค้า (PO)">ใบสั่งซื้อสินค้า (PO)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">กรองตามบริษัทที่สั่งซื้อ</label>
+                        <select id="po-supplier-filter" onchange="renderPOCatalogTable()" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                            <option value="">ทุกบริษัท</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">ผู้จัดทำ / เบอร์ติดต่อ</label>
+                        <input type="text" id="po-requester" value="ฝ่ายจัดซื้อ" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                </div>
+            </div>
+
+            <div id="po-subtab-catalog" class="bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-cream-100 bg-cream-50/50 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                    <div class="relative flex-1 max-w-md">
+                        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="po-catalog-search" oninput="renderPOCatalogTable()" placeholder="ค้นหารหัส, ชื่อสินค้า หรือบริษัท..." class="w-full pl-9 pr-3 py-2 bg-white border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sage-500/30">
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="inline-flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+                            <input type="checkbox" id="po-catalog-select-all" onchange="toggleSelectAllPOCatalog(this.checked)" class="w-4 h-4 rounded accent-sage-600">
+                            เลือกทั้งหมดที่แสดง
+                        </label>
+                        <button type="button" onclick="switchPOSubTab('summary')" class="px-4 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> ไปหน้าสรุปใบสั่งซื้อ (<span id="po-catalog-selected-count">0</span>)
+                        </button>
+                    </div>
+                </div>
+                <div class="w-full max-h-[55vh] overflow-y-auto">
+                    <table class="w-full table-fixed text-xs sm:text-sm text-left break-words">
+                        <thead class="text-[11px] sm:text-xs text-gray-500 bg-cream-50 border-b border-cream-200 sticky top-0 z-10">
+                            <tr>
+                                <th class="px-2 py-3 text-center w-[7%]">เลือก</th>
+                                <th class="px-2 py-3 w-[11%]">รหัส</th>
+                                <th class="px-2 py-3 w-[27%]">ชื่อสินค้า</th>
+                                <th class="px-2 py-3 w-[17%]">บริษัทที่สั่งซื้อ</th>
+                                <th class="px-2 py-3 text-center w-[15%]">คงเหลือ / Min / Max</th>
+                                <th class="px-2 py-3 text-center w-[13%]">จำนวนที่จะสั่ง</th>
+                                <th class="px-2 py-3 text-right w-[10%]">ทุน/หน่วย</th>
+                            </tr>
+                        </thead>
+                        <tbody id="po-catalog-tbody" class="divide-y divide-cream-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="po-subtab-summary" class="hidden bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden">
+                <div class="w-full">
+                    <table class="w-full table-fixed text-xs sm:text-sm text-left break-words">
+                        <thead class="text-[11px] sm:text-xs text-gray-500 bg-cream-50 border-b border-cream-200">
+                            <tr>
+                                <th class="px-2 py-3 text-center w-[5%]">#</th>
+                                <th class="px-2 py-3 w-[25%]">ชื่อสินค้า</th>
+                                <th class="px-2 py-3 w-[16%]">บริษัทที่สั่งซื้อ</th>
+                                <th class="px-2 py-3 text-center w-[15%]">คงเหลือ / Min / Max</th>
+                                <th class="px-2 py-3 text-center w-[12%]">จำนวนสั่ง</th>
+                                <th class="px-2 py-3 text-right w-[10%]">ทุน/หน่วย</th>
+                                <th class="px-2 py-3 text-right w-[11%]">รวมเงิน</th>
+                                <th class="px-2 py-3 text-center w-[6%]">ลบ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="po-tbody" class="divide-y divide-cream-100">
+                            <tr><td colspan="8" class="py-12 text-center text-gray-400">ยังไม่ได้เลือกรายการสินค้า กรุณาติ๊กเลือกจากแท็บ "ติ๊กเลือกรายการสินค้า"</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-5 py-4 bg-cream-50 border-t border-cream-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-sm text-gray-700">
+                        รวมทั้งหมด <strong id="po-total-items">0</strong> รายการ · ยอดประมาณการรวม <strong id="po-total-amount" class="text-sage-700 text-base">***</strong>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="printPODocument(true)" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                            <i data-lucide="layers" class="w-4 h-4"></i> แยกพิมพ์ตามบริษัท
+                        </button>
+                        <button type="button" onclick="printPODocument(false)" class="px-5 py-2.5 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                            <i data-lucide="printer" class="w-4 h-4"></i> พิมพ์รวมใบเดียว
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: HISTORY -->
+        <section id="tab-history" class="tab-section hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border border-cream-200 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="hist-search" oninput="renderHistoryTable()" placeholder="ค้นหาเลขที่เอกสาร, รหัสสินค้า, ชื่อสินค้า หรือผู้ทำรายการ..." class="w-full pl-10 pr-4 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sage-500/30">
+                    </div>
+                    <select id="hist-type-filter" onchange="renderHistoryTable()" class="px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                        <option value="">ทุกประเภท</option>
+                        <option value="in">รับเข้าสต็อก</option>
+                        <option value="out">เบิกออกสต็อก</option>
+                    </select>
+                </div>
+                <button type="button" onclick="exportHistoryCSV()" class="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5">
+                    <i data-lucide="download" class="w-4 h-4"></i> ส่งออก CSV
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-cream-200 shadow-sm overflow-hidden">
+                <div class="w-full">
+                    <table class="w-full table-fixed text-xs sm:text-sm text-left break-words">
+                        <thead class="text-[11px] sm:text-xs text-gray-500 bg-cream-50 border-b border-cream-200">
+                            <tr>
+                                <th class="px-2 py-3 w-[14%]">วัน-เวลา</th>
+                                <th class="px-2 py-3 w-[12%]">เลขที่เอกสาร</th>
+                                <th class="px-2 py-3 w-[9%] text-center">ประเภท</th>
+                                <th class="px-2 py-3 w-[23%]">สินค้า</th>
+                                <th class="px-2 py-3 w-[9%] text-center">จำนวน</th>
+                                <th class="px-2 py-3 w-[11%] text-center">คงเหลือ</th>
+                                <th class="px-2 py-3 w-[13%]">ผู้ทำรายการ / หมายเหตุ</th>
+                                <th class="px-2 py-3 w-[9%] text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody" class="divide-y divide-cream-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: REPORTS / BACKUP -->
+        <section id="tab-reports" class="tab-section hidden space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm space-y-4">
+                    <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                        <i data-lucide="hard-drive-download" class="w-5 h-5 text-sage-600"></i> สำรองและกู้คืนข้อมูล (JSON)
+                    </h2>
+                    <p class="text-xs text-gray-500">ข้อมูลถูกเก็บไว้ในเบราว์เซอร์ (LocalStorage) แนะนำให้ส่งออกไฟล์สำรองเป็นประจำ</p>
+                    <p id="last-backup-label" class="text-xs font-medium text-sage-700 bg-sage-50 border border-sage-100 px-3 py-2 rounded-xl">สถานะ: ยังไม่เคยสำรองข้อมูล</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="exportBackupJSON()" class="px-4 py-2.5 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-medium flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-4 h-4"></i> ดาวน์โหลดไฟล์สำรอง
+                        </button>
+                        <label class="px-4 py-2.5 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-sm font-medium flex items-center gap-1.5 cursor-pointer">
+                            <i data-lucide="upload" class="w-4 h-4"></i> นำเข้าไฟล์สำรอง
+                            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm space-y-4">
+                    <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                        <i data-lucide="key-round" class="w-5 h-5 text-sage-600"></i> ตั้งค่ารหัสผ่านผู้ดูแล (ดูราคาทุน/ขาย/กำไร)
+                    </h2>
+                    <p class="text-xs text-gray-500">รหัสผ่านเริ่มต้นคือ <code class="bg-cream-100 px-1.5 py-0.5 rounded">1234</code></p>
+                    <div class="flex gap-2">
+                        <input type="password" id="new-admin-pin" placeholder="รหัสผ่านใหม่ (4-8 ตัว)" class="flex-1 px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                        <button type="button" onclick="changeAdminPin()" class="px-4 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-medium">บันทึก</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-cream-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800">ส่งออกรายงานสินค้าคงเหลือ (CSV สำหรับ Excel)</h3>
+                    <p class="text-xs text-gray-500">รองรับภาษาไทย (UTF-8 BOM)</p>
+                </div>
+                <button type="button" onclick="exportProductsCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium flex items-center gap-1.5 self-start sm:self-auto">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ส่งออก CSV สินค้า
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Print Container -->
+    <div id="print-area" class="print-only p-8"></div>
+
+    <!-- MODAL: PRINT PREVIEW (สำหรับแก้ปัญหา iframe บล็อก window.print) -->
+    <div id="print-preview-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 bg-cream-50 border-b border-cream-200 flex items-center justify-between">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <i data-lucide="printer" class="w-5 h-5 text-sage-600"></i> ตัวอย่างใบขอราคา / ใบสั่งซื้อก่อนพิมพ์
+                </h3>
+                <button type="button" onclick="closePrintPreviewModal()" class="text-gray-400 hover:text-gray-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="print-preview-content" class="p-6 overflow-y-auto flex-1 bg-white"></div>
+            <div class="px-5 py-3.5 bg-cream-50 border-t border-cream-200 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs text-gray-500">หากกดพิมพ์ในหน้านี้ไม่ขึ้น ให้กดปุ่ม "เปิดหน้าพิมพ์แยก" หรือบันทึกเป็นไฟล์ HTML</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="downloadPrintableHTML()" class="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-gray-800 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-4 h-4"></i> บันทึกไฟล์พิมพ์ (.html)
+                    </button>
+                    <button type="button" onclick="openPrintPopupWindow()" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                        <i data-lucide="external-link" class="w-4 h-4"></i> เปิดหน้าพิมพ์แยก
+                    </button>
+                    <button type="button" onclick="triggerDirectPrint()" class="px-4 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                        <i data-lucide="printer" class="w-4 h-4"></i> สั่งพิมพ์ทันที
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: ADMIN PIN -->
+    <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-sm p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-5 h-5 text-sage-600"></i> ปลดล็อกราคาผู้ดูแล
+                </h3>
+                <button type="button" onclick="closePinModal()" class="text-gray-400 hover:text-gray-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-gray-500">กรอกรหัสผ่านผู้ดูแลเพื่อดูราคาทุน, ราคาขาย, กำไร และมูลค่าสต็อก (ค่าเริ่มต้น: 1234)</p>
+            <form onsubmit="submitPinUnlock(event)" class="space-y-3">
+                <input type="password" id="pin-input" placeholder="รหัสผ่าน" autocomplete="off" class="w-full px-3.5 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-sm text-center font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-sage-500/30">
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closePinModal()" class="px-4 py-2 bg-cream-100 hover:bg-cream-200 rounded-xl text-sm font-medium">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold">ยืนยัน</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT PRODUCT -->
+    <div id="product-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-xl overflow-hidden">
+            <div class="px-5 py-4 bg-cream-50 border-b border-cream-200 flex items-center justify-between">
+                <h3 id="prod-modal-title" class="text-base font-bold text-gray-900">เพิ่มสินค้าใหม่</h3>
+                <button type="button" onclick="closeProductModal()" class="text-gray-400 hover:text-gray-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="saveProduct(event)" class="p-5 space-y-3">
+                <input type="hidden" id="prod-edit-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">รหัสสินค้า (SKU)</label>
+                        <input type="text" id="prod-sku" required placeholder="เช่น MED-001" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">หมวดหมู่</label>
+                        <input type="text" id="prod-cat" list="cat-datalist" placeholder="เช่น ยา, เวชภัณฑ์" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                        <datalist id="cat-datalist"></datalist>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อสินค้า</label>
+                    <input type="text" id="prod-name" required class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">บริษัทที่สั่งซื้อ</label>
+                        <input type="text" id="prod-supplier" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">Lot No.</label>
+                        <input type="text" id="prod-lot" placeholder="อัตโนมัติถ้าเว้นว่าง" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">วันหมดอายุ (EXP.)</label>
+                        <input type="date" id="prod-exp" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">ราคาทุน</label>
+                        <input type="number" step="0.01" min="0" id="prod-cost" value="0" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm text-right">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">ราคาขาย</label>
+                        <input type="number" step="0.01" min="0" id="prod-price" value="0" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm text-right">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-600 mb-1">คงเหลือ</label>
+                        <input type="number" min="0" id="prod-qty" value="0" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm text-center">
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Min</label>
+                            <input type="number" min="0" id="prod-min" value="5" class="w-full px-2 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm text-center">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Max</label>
+                            <input type="number" min="0" id="prod-max" value="20" class="w-full px-2 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm text-center">
+                        </div>
+                    </div>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-cream-100">
+                    <button type="button" onclick="closeProductModal()" class="px-4 py-2 bg-cream-100 hover:bg-cream-200 text-gray-700 rounded-xl text-sm font-medium">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold">บันทึกสินค้า</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: BULK ADD (EXCEL UPLOAD + PASTE) -->
+    <div id="bulk-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-2xl overflow-hidden">
+            <div class="px-5 py-4 bg-cream-50 border-b border-cream-200 flex items-center justify-between">
+                <h3 class="text-base font-bold text-gray-900">เพิ่มสินค้าหลายรายการ (Excel / CSV)</h3>
+                <button type="button" onclick="closeBulkAddModal()" class="text-gray-400 hover:text-gray-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="px-5 pt-3 border-b border-cream-100 flex gap-4">
+                <button type="button" id="bulk-tab-file" onclick="switchBulkModalTab('file')" class="pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> อัปโหลดไฟล์ Excel / CSV
+                </button>
+                <button type="button" id="bulk-tab-paste" onclick="switchBulkModalTab('paste')" class="pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5">
+                    <i data-lucide="clipboard-paste" class="w-4 h-4"></i> วางข้อความ (Copy & Paste)
+                </button>
+            </div>
+            <div id="bulk-panel-file" class="p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p class="text-xs text-gray-600">รองรับไฟล์ <strong class="text-sage-700">.xlsx, .xls, .csv</strong></p>
+                    <button type="button" onclick="downloadSampleExcelTemplate()" class="px-3 py-1.5 bg-cream-100 hover:bg-cream-200 text-gray-800 rounded-xl text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> ดาวน์โหลดไฟล์ตัวอย่าง (.xlsx)
+                    </button>
+                </div>
+                <label id="excel-dropzone" class="flex flex-col items-center justify-center border-2 border-dashed border-sage-500/40 bg-sage-50/40 hover:bg-sage-50 rounded-2xl p-6 cursor-pointer transition-colors text-center">
+                    <i data-lucide="upload-cloud" class="w-8 h-8 text-sage-600 mb-2"></i>
+                    <span class="text-sm font-semibold text-gray-800">คลิกเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</span>
+                    <span class="text-xs text-gray-500 mt-1">คอลัมน์: รหัสสินค้า, ชื่อสินค้า, หมวดหมู่, บริษัทที่สั่งซื้อ, Lot, EXP, ทุน, ขาย, คงเหลือ, Min, Max</span>
+                    <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" onchange="handleExcelFileSelect(event)" class="hidden">
+                </label>
+                <div id="excel-preview-box" class="hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-800">
+                    <span id="excel-preview-text">พร้อมนำเข้า 0 รายการ</span>
+                    <button type="button" onclick="clearPendingExcelRows()" class="text-emerald-700 underline font-medium">ล้างไฟล์</button>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeBulkAddModal()" class="px-4 py-2 bg-cream-100 rounded-xl text-sm">ยกเลิก</button>
+                    <button type="button" id="btn-confirm-excel-import" onclick="confirmExcelImport()" disabled class="px-5 py-2 bg-sage-600 hover:bg-sage-700 disabled:opacity-40 text-white rounded-xl text-sm font-semibold">ยืนยันนำเข้าไฟล์</button>
+                </div>
+            </div>
+            <div id="bulk-panel-paste" class="hidden p-5 space-y-3">
+                <p class="text-xs text-gray-600">
+                    รูปแบบคอลัมน์ (คั่นด้วย Tab หรือ Comma): <code class="bg-cream-100 px-1.5 py-0.5 rounded">รหัส | ชื่อสินค้า | หมวดหมู่ | บริษัท | ทุน | ขาย | คงเหลือ | Min | Max</code>
+                </p>
+                <textarea id="bulk-textarea" rows="8" placeholder="MED-004	วิตามินรวมสุนัข	ยา	บ.ตัวอย่าง	120	250	15	5	30" class="w-full p-3 bg-cream-50 border border-cream-300 rounded-xl text-xs font-mono"></textarea>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeBulkAddModal()" class="px-4 py-2 bg-cream-100 rounded-xl text-sm">ยกเลิก</button>
+                    <button type="button" onclick="importBulkProducts()" class="px-5 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold">นำเข้าสินค้า</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: DELETE SINGLE PRODUCT -->
+    <div id="delete-single-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-sm p-5 space-y-4">
+            <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                <i data-lucide="trash-2" class="w-5 h-5 text-red-600"></i> ยืนยันการลบสินค้า
+            </h3>
+            <p class="text-sm text-gray-600">คุณต้องการลบสินค้า <strong id="delete-single-name" class="text-gray-900"></strong> ใช่หรือไม่?</p>
+            <input type="hidden" id="delete-single-id">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeDeleteSingleModal()" class="px-4 py-2 bg-cream-100 rounded-xl text-sm font-medium">ยกเลิก</button>
+                <button type="button" onclick="confirmDeleteSingleProduct()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold">ลบสินค้า</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: MANAGE LOTS (MULTI-LOT PER PRODUCT) -->
+    <div id="lots-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-5 py-4 bg-cream-50 border-b border-cream-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                        <i data-lucide="layers" class="w-5 h-5 text-sage-600"></i> จัดการ Lot สินค้า
+                    </h3>
+                    <p id="lots-modal-subtitle" class="text-xs text-gray-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeLotsModal()" class="text-gray-400 hover:text-gray-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                <input type="hidden" id="lots-product-id">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-gray-600">ยอดคงเหลือรวมทุก Lot: <strong id="lots-total-qty" class="text-sage-700 text-sm">0</strong></span>
+                    <button type="button" onclick="addLotRow()" class="px-3 py-1.5 bg-sage-50 hover:bg-sage-100 text-sage-700 rounded-xl text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่ม Lot ใหม่
+                    </button>
+                </div>
+                <div class="border border-cream-200 rounded-xl overflow-hidden">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-cream-50 text-gray-500 border-b border-cream-200">
+                            <tr>
+                                <th class="px-3 py-2.5 w-[35%]">เลขที่ Lot</th>
+                                <th class="px-3 py-2.5 w-[30%]">วันหมดอายุ (EXP.)</th>
+                                <th class="px-3 py-2.5 w-[20%] text-center">จำนวน</th>
+                                <th class="px-3 py-2.5 w-[15%] text-center">ลบ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lots-tbody" class="divide-y divide-cream-100"></tbody>
+                    </table>
+                </div>
+                <p class="text-[11px] text-gray-400">* ระบบจะเรียงลำดับและแจ้งเตือนตาม Lot ที่ใกล้หมดอายุที่สุด (FEFO) ให้อัตโนมัติ</p>
+            </div>
+            <div class="px-5 py-3.5 bg-cream-50 border-t border-cream-200 flex justify-end gap-2">
+                <button type="button" onclick="closeLotsModal()" class="px-4 py-2 bg-cream-100 hover:bg-cream-200 rounded-xl text-sm font-medium">ยกเลิก</button>
+                <button type="button" onclick="saveLotsModal()" class="px-5 py-2 bg-sage-600 hover:bg-sage-700 text-white rounded-xl text-sm font-semibold">บันทึก Lot ทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: DELETE ALL (2-STEP) -->
+    <div id="delete-all-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-red-200 shadow-xl w-full max-w-md p-5 space-y-4">
+            <h3 class="text-base font-bold text-red-600 flex items-center gap-2">
+                <i data-lucide="alert-triangle" class="w-5 h-5"></i> ยืนยันการลบสินค้าทั้งหมด
+            </h3>
+            <p class="text-sm text-gray-600">การลบนี้จะล้างรายการสินค้าทั้งหมดออกจากคลัง พิมพ์คำว่า <strong class="text-red-600">DELETE</strong> เพื่อยืนยัน</p>
+            <input type="text" id="delete-all-confirm-input" placeholder="พิมพ์ DELETE" class="w-full px-3 py-2 border border-red-300 rounded-xl text-sm font-mono">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeDeleteAllModal()" class="px-4 py-2 bg-cream-100 rounded-xl text-sm">ยกเลิก</button>
+                <button type="button" onclick="confirmDeleteAllProducts()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold">ลบทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: EDIT HISTORY -->
+    <div id="history-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl border border-cream-200 shadow-xl w-full max-w-md p-5 space-y-3">
+            <h3 class="text-base font-bold text-gray-900">แก้ไขประวัติความเคลื่อนไหว</h3>
+            <input type="hidden" id="hist-edit-id">
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">ผู้ทำรายการ</label>
+                <input type="text" id="hist-edit-user" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">หมายเหตุ</label>
+                <input type="text" id="hist-edit-note" class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeHistoryModal()" class="px-4 py-2 bg-cream-100 rounded-xl text-sm">ยกเลิก</button>
+                <button type="button" onclick="saveHistoryEdit()" class="px-4 py-2 bg-sage-600 text-white rounded-xl text-sm font-semibold">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEYS = {
+            products: 'smartstock_products_v1',
+            history: 'smartstock_history_v1',
+            pin: 'smartstock_admin_pin_v1',
+            lastBackup: 'smartstock_last_backup_v1'
+        };
+
+        let products = [];
+        let historyLogs = [];
+        let isAdminUnlocked = false;
+
+        let batchType = 'in';
+        let batchItems = [];
+        let autocompleteMatches = [];
+        let autocompleteIndex = -1;
+
+        let poSelectedMap = new Map(); // productId -> { qty, cost }
+        let pendingExcelRows = [];
+        let editingLots = [];
+
+        // Multi-Lot helper: ensure product.lots exists and sync summary fields (FEFO)
+        function syncProductLots(p) {
+            if (!Array.isArray(p.lots) || p.lots.length === 0) {
+                p.lots = [{
+                    lot: p.lot || `LOT-${new Date().toISOString().slice(2, 7).replace('-', '')}`,
+                    exp: p.exp || '',
+                    qty: Number(p.qty || 0)
+                }];
+            }
+            const validLots = p.lots
+                .map(l => ({ lot: String(l.lot || '').trim() || '-', exp: l.exp || '', qty: Math.max(0, Number(l.qty || 0)) }))
+                .filter(l => l.qty > 0 || p.lots.length === 1);
+            p.lots = validLots.length ? validLots : [{ lot: p.lot || '-', exp: p.exp || '', qty: 0 }];
+            p.qty = p.lots.reduce((sum, l) => sum + Number(l.qty || 0), 0);
+
+            const sortedByExp = [...p.lots].filter(l => l.qty > 0).sort((a, b) => {
+                if (!a.exp && !b.exp) return 0;
+                if (!a.exp) return 1;
+                if (!b.exp) return -1;
+                return a.exp.localeCompare(b.exp);
+            });
+            const primary = sortedByExp[0] || p.lots[0];
+            p.lot = primary.lot;
+            p.exp = primary.exp;
+            return p;
+        }
+
+        // Expiry helper: returns { daysLeft, status: 'expired' | 'critical' | 'warn' | 'ok' | 'none', badgeHtml }
+        function getExpiryInfo(expStr) {
+            if (!expStr) return { daysLeft: null, status: 'none', badgeHtml: '' };
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const expDate = new Date(expStr);
+            if (isNaN(expDate.getTime())) return { daysLeft: null, status: 'none', badgeHtml: '' };
+            expDate.setHours(0, 0, 0, 0);
+            const daysLeft = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
+            if (daysLeft < 0) {
+                return {
+                    daysLeft,
+                    status: 'expired',
+                    badgeHtml: `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-semibold">หมดอายุ (${Math.abs(daysLeft)} วัน)</span>`
+                };
+            }
+            if (daysLeft <= 30) {
+                return {
+                    daysLeft,
+                    status: 'critical',
+                    badgeHtml: `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-semibold">เหลือ ${daysLeft} วัน</span>`
+                };
+            }
+            if (daysLeft <= 90) {
+                return {
+                    daysLeft,
+                    status: 'warn',
+                    badgeHtml: `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">เหลือ ${daysLeft} วัน</span>`
+                };
+            }
+            return { daysLeft, status: 'ok', badgeHtml: '' };
+        }
+
+        // Auto-generate unique Lot code: LOT-YYMM-XXX
+        function generateLotCode(offset = 0) {
+            const ym = new Date().toISOString().slice(2, 7).replace('-', '');
+            const totalLots = products.reduce((sum, p) => sum + (Array.isArray(p.lots) ? p.lots.length : 1), 0);
+            const seq = String(totalLots + 1 + offset).padStart(3, '0');
+            return `LOT-${ym}-${seq}`;
+        }
+
+        function init() {
+            const savedProd = localStorage.getItem(STORAGE_KEYS.products);
+            const savedHist = localStorage.getItem(STORAGE_KEYS.history);
+            if (!localStorage.getItem(STORAGE_KEYS.pin)) {
+                localStorage.setItem(STORAGE_KEYS.pin, '1234');
+            }
+
+            if (savedProd) {
+                try {
+                    products = JSON.parse(savedProd).map(syncProductLots);
+                } catch {
+                    products = [];
+                }
+            } else {
+                products = [
+                    syncProductLots({ id: 'p1', sku: 'MED-001', name: 'Amoxicillin 500mg (แผง)', category: 'ยา', supplier: 'บ.เวชภัณฑ์ไทย', lots: [{ lot: 'LOT-2612-001', exp: '2027-01-10', qty: 4 }, { lot: 'LOT-2612-002', exp: '2027-12-31', qty: 8 }], cost: 85, price: 180, qty: 12, min: 5, max: 30 }),
+                    syncProductLots({ id: 'p2', sku: 'SUP-002', name: 'ผ้าก๊อซพับปลอดเชื้อ 3x3 นิ้ว', category: 'เวชภัณฑ์', supplier: 'บ.ซัพพลายพลัส', lots: [{ lot: 'LOT-2612-003', exp: '2028-06-30', qty: 3 }], cost: 45, price: 95, qty: 3, min: 10, max: 50 }),
+                    syncProductLots({ id: 'p3', sku: 'FD-003', name: 'อาหารรักษาโรคไตแมว 1.5kg', category: 'อาหารสัตว์', supplier: 'บ.เพ็ทแคร์', lots: [{ lot: 'LOT-2612-004', exp: '2027-02-20', qty: 8 }], cost: 520, price: 790, qty: 8, min: 4, max: 20 })
+                ];
+                saveData();
+            }
+
+            try {
+                historyLogs = savedHist ? JSON.parse(savedHist) : [];
+            } catch {
+                historyLogs = [];
+            }
+
+            setupExcelDropzone();
+            generateDocNos();
+            checkBackupReminder();
+            renderAll();
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function checkBackupReminder() {
+            const raw = localStorage.getItem(STORAGE_KEYS.lastBackup);
+            const label = document.getElementById('last-backup-label');
+            const banner = document.getElementById('backup-reminder-banner');
+            const text = document.getElementById('backup-reminder-text');
+
+            if (!raw) {
+                if (label) label.textContent = 'สถานะ: ยังไม่เคยสำรองข้อมูล (แนะนำให้สำรองครั้งแรกเก็บไว้)';
+                if (text) text.textContent = 'คุณยังไม่เคยสำรองข้อมูล แนะนำให้ดาวน์โหลดไฟล์ .json เก็บไว้ในเครื่องหรือ Google Drive';
+                if (banner) banner.classList.remove('hidden');
+                return;
+            }
+
+            const lastDate = new Date(raw);
+            const daysAgo = Math.floor((Date.now() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+            const formatted = lastDate.toLocaleString('th-TH');
+            if (label) label.textContent = `สำรองข้อมูลล่าสุด: ${formatted} (${daysAgo === 0 ? 'วันนี้' : daysAgo + ' วันที่แล้ว'})`;
+
+            if (daysAgo >= 7) {
+                if (text) text.textContent = `ไม่ได้สำรองข้อมูลมา ${daysAgo} วันแล้ว แนะนำให้ดาวน์โหลดไฟล์สำรองเก็บไว้`;
+                if (banner) banner.classList.remove('hidden');
+            } else {
+                if (banner) banner.classList.add('hidden');
+            }
+        }
+
+        function dismissBackupBanner() {
+            const banner = document.getElementById('backup-reminder-banner');
+            if (banner) banner.classList.add('hidden');
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
+            localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(historyLogs));
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const color = type === 'error' ? 'bg-red-600' : type === 'warn' ? 'bg-amber-600' : 'bg-sage-700';
+            const el = document.createElement('div');
+            el.className = `${color} text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-opacity duration-300`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2600);
+        }
+
+        function escapeHtml(str = '') {
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function formatMoney(val) {
+            if (!isAdminUnlocked) return '***';
+            return '฿' + Number(val || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        // Admin PIN modal handlers
+        function handleAdminLockClick() {
+            if (isAdminUnlocked) {
+                isAdminUnlocked = false;
+                document.getElementById('admin-lock-label').textContent = 'ปลดล็อกราคา';
+                showToast('ซ่อนราคาทุน/ขาย/กำไรแล้ว');
+                renderAll();
+                return;
+            }
+            document.getElementById('pin-input').value = '';
+            document.getElementById('pin-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('pin-input').focus(), 50);
+        }
+        function closePinModal() { document.getElementById('pin-modal').classList.add('hidden'); }
+        function submitPinUnlock(e) {
+            e.preventDefault();
+            const pin = document.getElementById('pin-input').value;
+            const savedPin = localStorage.getItem(STORAGE_KEYS.pin) || '1234';
+            if (pin === savedPin) {
+                isAdminUnlocked = true;
+                document.getElementById('admin-lock-label').textContent = 'ล็อกราคา';
+                closePinModal();
+                showToast('ปลดล็อกการแสดงราคาแล้ว');
+                renderAll();
+            } else {
+                showToast('รหัสผ่านไม่ถูกต้อง', 'error');
+            }
+        }
+        function changeAdminPin() {
+            const val = document.getElementById('new-admin-pin').value.trim();
+            if (val.length < 4) return showToast('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร', 'error');
+            localStorage.setItem(STORAGE_KEYS.pin, val);
+            document.getElementById('new-admin-pin').value = '';
+            showToast('บันทึกรหัสผ่านผู้ดูแลเรียบร้อย');
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById(`tab-${tabName}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = 'nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors text-gray-600 hover:bg-cream-100';
+            });
+            const active = document.getElementById(`nav-${tabName}`);
+            if (active) active.className = 'nav-btn px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors bg-sage-50 text-sage-700';
+
+            if (tabName === 'po') {
+                populatePOSupplierFilter();
+                renderPOCatalogTable();
+                renderPOSummaryTable();
+            }
+            if (tabName === 'history') renderHistoryTable();
+            if (tabName === 'dashboard') renderDashboard();
+        }
+
+        function generateDocNos() {
+            const stamp = new Date().toISOString().slice(2, 10).replace(/-/g, '');
+            const rand = Math.floor(100 + Math.random() * 900);
+            document.getElementById('batch-doc-no').value = `DOC-${stamp}-${rand}`;
+            document.getElementById('po-doc-no').value = `PO-${stamp}-${rand}`;
+        }
+
+        function renderAll() {
+            populateCategoryFilters();
+            renderDashboard();
+            renderProductsTable();
+            renderBatchTable();
+            populatePOSupplierFilter();
+            renderPOCatalogTable();
+            renderPOSummaryTable();
+            renderHistoryTable();
+        }
+
+        function populateCategoryFilters() {
+            const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
+            const sel = document.getElementById('prod-cat-filter');
+            const cur = sel.value;
+            sel.innerHTML = '<option value="">ทุกหมวดหมู่</option>' + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            sel.value = cur;
+
+            const dl = document.getElementById('cat-datalist');
+            dl.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}"></option>`).join('');
+        }
+
+        function renderDashboard() {
+            const totalItems = products.length;
+            const totalQty = products.reduce((s, p) => s + Number(p.qty || 0), 0);
+            const totalValue = products.reduce((s, p) => s + Number(p.qty || 0) * Number(p.cost || 0), 0);
+            const lowStock = products.filter(p => Number(p.qty || 0) <= Number(p.min || 0));
+
+            const expiringLots = [];
+            products.forEach(p => {
+                (p.lots || []).forEach(l => {
+                    if (Number(l.qty || 0) <= 0) return;
+                    const info = getExpiryInfo(l.exp);
+                    if (info.status === 'expired' || info.status === 'critical' || info.status === 'warn') {
+                        expiringLots.push({ p, lot: l, info });
+                    }
+                });
+            });
+            expiringLots.sort((a, b) => (a.info.daysLeft ?? 9999) - (b.info.daysLeft ?? 9999));
+
+            document.getElementById('kpi-total-items').textContent = totalItems.toLocaleString();
+            document.getElementById('kpi-total-qty').textContent = totalQty.toLocaleString();
+            document.getElementById('kpi-total-value').textContent = formatMoney(totalValue);
+            document.getElementById('kpi-low-stock').textContent = lowStock.length.toLocaleString();
+            document.getElementById('kpi-expiring-count').textContent = expiringLots.length.toLocaleString();
+
+            const catMap = {};
+            products.forEach(p => {
+                const c = p.category || 'ไม่ระบุหมวดหมู่';
+                catMap[c] = (catMap[c] || 0) + Number(p.qty || 0) * Number(p.cost || 0);
+            });
+            const maxVal = Math.max(1, ...Object.values(catMap));
+            document.getElementById('category-chart').innerHTML = Object.entries(catMap).map(([cat, val]) => {
+                const pct = Math.min(100, (val / maxVal) * 100);
+                return `
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-gray-700">${escapeHtml(cat)}</span>
+                            <span class="text-gray-500">${formatMoney(val)}</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-cream-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-sage-600 rounded-full" style="width:${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('') || '<p class="text-sm text-gray-400">ยังไม่มีข้อมูล</p>';
+
+            document.getElementById('low-stock-list').innerHTML = lowStock.map(p => `
+                <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                        <p class="font-semibold text-gray-800">${escapeHtml(p.name)}</p>
+                        <p class="text-gray-400">${escapeHtml(p.sku)} · ${escapeHtml(p.supplier || '-')}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold whitespace-nowrap">
+                        เหลือ ${p.qty} / Min ${p.min}
+                    </span>
+                </div>
+            `).join('') || '<p class="py-6 text-center text-sm text-gray-400">ไม่มีสินค้าใกล้หมด</p>';
+
+            document.getElementById('expiring-list').innerHTML = expiringLots.map(({ p, lot, info }) => {
+                const isRed = info.status === 'expired' || info.status === 'critical';
+                return `
+                    <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                            <p class="font-semibold text-gray-800">${escapeHtml(p.name)}</p>
+                            <p class="text-gray-400">${escapeHtml(p.sku)} · Lot: <span class="font-mono">${escapeHtml(lot.lot || '-')}</span> · คงเหลือ Lot นี้: <strong>${lot.qty}</strong> · EXP: ${escapeHtml(lot.exp)}</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap ${isRed ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-200'}">
+                            ${info.status === 'expired' ? `หมดอายุแล้ว (${Math.abs(info.daysLeft)} วัน)` : `เหลืออีก ${info.daysLeft} วัน`}
+                        </span>
+                    </div>
+                `;
+            }).join('') || '<p class="py-6 text-center text-sm text-gray-400">ไม่มีสินค้าหรือ Lot ที่ใกล้หมดอายุภายใน 90 วัน</p>';
+        }
+
+        function calcNetProfitAfter15(cost, price) {
+            const gross = Number(price || 0) - Number(cost || 0);
+            const net = gross * 0.85;
+            const pct = Number(price || 0) > 0 ? (net / Number(price)) * 100 : 0;
+            return { net, pct };
+        }
+
+        function renderProductsTable() {
+            const q = (document.getElementById('prod-search').value || '').toLowerCase().trim();
+            const cat = document.getElementById('prod-cat-filter').value;
+            const filtered = products.filter(p => {
+                const matchCat = !cat || p.category === cat;
+                const matchQ = !q ||
+                    (p.sku || '').toLowerCase().includes(q) ||
+                    (p.name || '').toLowerCase().includes(q) ||
+                    (p.supplier || '').toLowerCase().includes(q);
+                return matchCat && matchQ;
+            });
+
+            const tbody = document.getElementById('products-tbody');
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="11" class="py-10 text-center text-gray-400">ไม่พบรายการสินค้า</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(p => {
+                const { net, pct } = calcNetProfitAfter15(p.cost, p.price);
+                const qty = Number(p.qty || 0);
+                const min = Number(p.min || 0);
+                const max = Math.max(1, Number(p.max || 1));
+                const isOut = qty === 0;
+                const isLow = qty > 0 && qty <= min;
+                const pctStock = Math.min(100, Math.round((qty / max) * 100));
+                const barColor = isOut ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500';
+                const badgeClass = isOut ? 'bg-rose-100 text-rose-700' : isLow ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700';
+                const statusLabel = isOut ? 'หมด' : isLow ? 'ใกล้หมด' : 'ปกติ';
+                const expInfo = getExpiryInfo(p.exp);
+                const lotCount = Array.isArray(p.lots) ? p.lots.length : 1;
+
+                return `
+                    <tr class="hover:bg-cream-50/70">
+                        <td class="px-2 py-2.5 font-mono text-xs text-gray-600">${escapeHtml(p.sku)}</td>
+                        <td class="px-2 py-2.5 font-medium text-gray-900">${escapeHtml(p.name)}</td>
+                        <td class="px-2 py-2.5 text-xs text-gray-500">${escapeHtml(p.category || '-')}</td>
+                        <td class="px-2 py-2.5 text-xs text-gray-600">${escapeHtml(p.supplier || '-')}</td>
+                        <td class="px-2 py-2.5 text-center text-[11px] text-gray-500">
+                            <div class="font-mono">${escapeHtml(p.lot || '-')}</div>
+                            <div>${escapeHtml(p.exp || '-')}</div>
+                            ${expInfo.badgeHtml}
+                            ${lotCount > 1 ? `<button type="button" onclick="openLotsModal('${p.id}')" class="mt-0.5 inline-block px-1.5 py-0.5 rounded bg-sage-100 text-sage-700 text-[10px] font-semibold hover:bg-sage-200">+${lotCount - 1} Lot อื่น</button>` : ''}
+                        </td>
+                        <td class="px-2 py-2.5 text-right text-xs">${formatMoney(p.cost)}</td>
+                        <td class="px-2 py-2.5 text-right text-xs">${formatMoney(p.price)}</td>
+                        <td class="px-2 py-2.5 text-right text-xs">
+                            ${isAdminUnlocked ? `<div class="font-semibold text-emerald-700">${formatMoney(net)}</div><div class="text-[10px] text-gray-400">${pct.toFixed(1)}%</div>` : '<span class="text-gray-400">***</span>'}
+                        </td>
+                        <td class="px-2 py-2.5 text-center">
+                            <div class="flex flex-col items-center gap-1">
+                                <span class="px-2 py-0.5 rounded-full text-xs font-bold ${badgeClass}">${qty} <span class="text-[10px] font-medium">(${statusLabel})</span></span>
+                                <div class="w-12 h-1.5 bg-cream-200 rounded-full overflow-hidden">
+                                    <div class="h-full ${barColor} rounded-full" style="width:${pctStock}%"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-2 py-2.5 text-center text-[11px] leading-tight">
+                            <div class="text-amber-700 font-medium">Min: ${p.min}</div>
+                            <div class="text-gray-500">Max: ${p.max}</div>
+                        </td>
+                        <td class="px-2 py-2.5 text-center">
+                            <div class="inline-flex gap-1">
+                                <button type="button" onclick="openLotsModal('${p.id}')" class="p-1.5 text-sage-700 hover:bg-sage-50 rounded-lg" title="จัดการ Lot"><i data-lucide="layers" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" onclick="openProductModal('${p.id}')" class="p-1.5 text-gray-600 hover:bg-cream-100 rounded-lg" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" onclick="openDeleteSingleModal('${p.id}')" class="p-1.5 text-red-600 hover:bg-red-50 rounded-lg" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function openProductModal(id = null) {
+            document.getElementById('product-modal').classList.remove('hidden');
+            if (id) {
+                const p = products.find(x => x.id === id);
+                if (!p) return;
+                document.getElementById('prod-modal-title').textContent = 'แก้ไขสินค้า';
+                document.getElementById('prod-edit-id').value = p.id;
+                document.getElementById('prod-sku').value = p.sku;
+                document.getElementById('prod-cat').value = p.category || '';
+                document.getElementById('prod-name').value = p.name;
+                document.getElementById('prod-supplier').value = p.supplier || '';
+                document.getElementById('prod-lot').value = p.lot || '';
+                document.getElementById('prod-exp').value = p.exp || '';
+                document.getElementById('prod-cost').value = p.cost || 0;
+                document.getElementById('prod-price').value = p.price || 0;
+                document.getElementById('prod-qty').value = p.qty || 0;
+                document.getElementById('prod-min').value = p.min ?? 5;
+                document.getElementById('prod-max').value = p.max ?? 20;
+            } else {
+                document.getElementById('prod-modal-title').textContent = 'เพิ่มสินค้าใหม่';
+                document.getElementById('prod-edit-id').value = '';
+                document.getElementById('prod-sku').value = `SKU-${String(products.length + 1).padStart(3, '0')}`;
+                document.getElementById('prod-cat').value = '';
+                document.getElementById('prod-name').value = '';
+                document.getElementById('prod-supplier').value = '';
+                document.getElementById('prod-lot').value = generateLotCode();
+                document.getElementById('prod-exp').value = '';
+                document.getElementById('prod-cost').value = 0;
+                document.getElementById('prod-price').value = 0;
+                document.getElementById('prod-qty').value = 0;
+                document.getElementById('prod-min').value = 5;
+                document.getElementById('prod-max').value = 20;
+            }
+        }
+        function closeProductModal() { document.getElementById('product-modal').classList.add('hidden'); }
+
+        function saveProduct(e) {
+            e.preventDefault();
+            const editId = document.getElementById('prod-edit-id').value;
+            const lotInput = document.getElementById('prod-lot').value.trim();
+            const lot = lotInput || generateLotCode();
+            const exp = document.getElementById('prod-exp').value;
+            const qty = Math.max(0, Number(document.getElementById('prod-qty').value || 0));
+            const payload = {
+                sku: document.getElementById('prod-sku').value.trim(),
+                category: document.getElementById('prod-cat').value.trim(),
+                name: document.getElementById('prod-name').value.trim(),
+                supplier: document.getElementById('prod-supplier').value.trim(),
+                lot,
+                exp,
+                cost: Number(document.getElementById('prod-cost').value || 0),
+                price: Number(document.getElementById('prod-price').value || 0),
+                qty,
+                min: Number(document.getElementById('prod-min').value || 0),
+                max: Number(document.getElementById('prod-max').value || 0)
+            };
+
+            if (editId) {
+                const idx = products.findIndex(x => x.id === editId);
+                if (idx !== -1) {
+                    const updated = { ...products[idx], ...payload };
+                    if (Array.isArray(updated.lots) && updated.lots.length === 1) {
+                        updated.lots = [{ lot, exp, qty }];
+                    }
+                    products[idx] = syncProductLots(updated);
+                }
+                showToast('อัปเดตสินค้าเรียบร้อย');
+            } else {
+                const newProd = syncProductLots({
+                    id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    ...payload,
+                    lots: [{ lot, exp, qty }]
+                });
+                products.unshift(newProd);
+                showToast('เพิ่มสินค้าใหม่เรียบร้อย');
+            }
+            saveData();
+            closeProductModal();
+            renderAll();
+        }
+
+        // MULTI-LOT MODAL
+        function openLotsModal(productId) {
+            const p = products.find(x => x.id === productId);
+            if (!p) return;
+            syncProductLots(p);
+            document.getElementById('lots-product-id').value = p.id;
+            document.getElementById('lots-modal-subtitle').textContent = `${p.sku} · ${p.name}`;
+            editingLots = p.lots.map(l => ({ lot: l.lot || '', exp: l.exp || '', qty: Number(l.qty || 0) }));
+            renderLotsModalTable();
+            document.getElementById('lots-modal').classList.remove('hidden');
+        }
+        function closeLotsModal() { document.getElementById('lots-modal').classList.add('hidden'); }
+        function renderLotsModalTable() {
+            const tbody = document.getElementById('lots-tbody');
+            const total = editingLots.reduce((s, l) => s + Number(l.qty || 0), 0);
+            document.getElementById('lots-total-qty').textContent = total.toLocaleString();
+            tbody.innerHTML = editingLots.map((l, idx) => `
+                <tr>
+                    <td class="px-3 py-2"><input type="text" value="${escapeHtml(l.lot)}" onchange="editingLots[${idx}].lot = this.value" class="w-full px-2 py-1.5 bg-cream-50 border border-cream-300 rounded-lg text-xs font-mono"></td>
+                    <td class="px-3 py-2"><input type="date" value="${escapeHtml(l.exp)}" onchange="editingLots[${idx}].exp = this.value" class="w-full px-2 py-1.5 bg-cream-50 border border-cream-300 rounded-lg text-xs"></td>
+                    <td class="px-3 py-2 text-center"><input type="number" min="0" value="${l.qty}" oninput="editingLots[${idx}].qty = Math.max(0, Number(this.value || 0)); document.getElementById('lots-total-qty').textContent = editingLots.reduce((s,x)=>s+Number(x.qty||0),0).toLocaleString();" class="w-20 px-2 py-1.5 bg-cream-50 border border-cream-300 rounded-lg text-xs text-center"></td>
+                    <td class="px-3 py-2 text-center"><button type="button" onclick="removeLotRow(${idx})" class="p-1 text-red-600 hover:bg-red-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+                </tr>
+            `).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+        function addLotRow() {
+            editingLots.push({ lot: generateLotCode(editingLots.length), exp: '', qty: 0 });
+            renderLotsModalTable();
+        }
+        function removeLotRow(idx) {
+            if (editingLots.length <= 1) return showToast('ต้องมีอย่างน้อย 1 Lot', 'warn');
+            editingLots.splice(idx, 1);
+            renderLotsModalTable();
+        }
+        function saveLotsModal() {
+            const productId = document.getElementById('lots-product-id').value;
+            const p = products.find(x => x.id === productId);
+            if (!p) return;
+            p.lots = editingLots.map(l => ({ lot: l.lot.trim() || '-', exp: l.exp, qty: Math.max(0, Number(l.qty || 0)) }));
+            syncProductLots(p);
+            saveData();
+            closeLotsModal();
+            renderAll();
+            showToast('บันทึกข้อมูล Lot เรียบร้อยแล้ว');
+        }
+
+        // DELETE SINGLE PRODUCT
+        function openDeleteSingleModal(id) {
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('delete-single-id').value = p.id;
+            document.getElementById('delete-single-name').textContent = p.name;
+            document.getElementById('delete-single-modal').classList.remove('hidden');
+        }
+        function closeDeleteSingleModal() { document.getElementById('delete-single-modal').classList.add('hidden'); }
+        function confirmDeleteSingleProduct() {
+            const id = document.getElementById('delete-single-id').value;
+            products = products.filter(p => p.id !== id);
+            poSelectedMap.delete(id);
+            saveData();
+            closeDeleteSingleModal();
+            renderAll();
+            showToast('ลบสินค้าแล้ว');
+        }
+
+        // BULK ADD (EXCEL / CSV + PASTE)
+        function openBulkAddModal() { document.getElementById('bulk-modal').classList.remove('hidden'); }
+        function closeBulkAddModal() { document.getElementById('bulk-modal').classList.add('hidden'); }
+        function switchBulkModalTab(tab) {
+            const isFile = tab === 'file';
+            document.getElementById('bulk-panel-file').classList.toggle('hidden', !isFile);
+            document.getElementById('bulk-panel-paste').classList.toggle('hidden', isFile);
+            document.getElementById('bulk-tab-file').className = isFile
+                ? 'pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5';
+            document.getElementById('bulk-tab-paste').className = !isFile
+                ? 'pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5';
+        }
+        function setupExcelDropzone() {
+            const dz = document.getElementById('excel-dropzone');
+            if (!dz) return;
+            dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('bg-sage-100'); });
+            dz.addEventListener('dragleave', () => dz.classList.remove('bg-sage-100'));
+            dz.addEventListener('drop', e => {
+                e.preventDefault();
+                dz.classList.remove('bg-sage-100');
+                const file = e.dataTransfer.files[0];
+                if (file) parseExcelFile(file);
+            });
+        }
+        function handleExcelFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) parseExcelFile(file);
+        }
+        function parseExcelFile(file) {
+            if (!window.XLSX) return showToast('ไม่พบไลบรารีอ่านไฟล์ Excel', 'error');
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                    const dataRows = rows.slice(1).filter(r => r && r.some(c => String(c).trim() !== ''));
+                    pendingExcelRows = dataRows;
+                    document.getElementById('excel-preview-text').textContent = `ไฟล์ "${file.name}" พร้อมนำเข้า ${dataRows.length} รายการ`;
+                    document.getElementById('excel-preview-box').classList.remove('hidden');
+                    document.getElementById('btn-confirm-excel-import').disabled = dataRows.length === 0;
+                } catch {
+                    showToast('อ่านไฟล์ไม่สำเร็จ กรุณาตรวจสอบรูปแบบไฟล์', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        function clearPendingExcelRows() {
+            pendingExcelRows = [];
+            document.getElementById('excel-file-input').value = '';
+            document.getElementById('excel-preview-box').classList.add('hidden');
+            document.getElementById('btn-confirm-excel-import').disabled = true;
+        }
+        function confirmExcelImport() {
+            if (!pendingExcelRows.length) return;
+            let added = 0;
+            pendingExcelRows.forEach((cols, idx) => {
+                const name = String(cols[1] || cols[0] || '').trim();
+                if (!name) return;
+                const sku = cols[1] ? String(cols[0] || '').trim() : `SKU-${Date.now().toString().slice(-5)}`;
+                const lot = String(cols[4] || '').trim() || generateLotCode(idx);
+                const exp = String(cols[5] || '').trim();
+                const qty = Math.max(0, Number(cols[8] || 0));
+                products.unshift(syncProductLots({
+                    id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    sku,
+                    name,
+                    category: String(cols[2] || '').trim(),
+                    supplier: String(cols[3] || '').trim(),
+                    lot,
+                    exp,
+                    lots: [{ lot, exp, qty }],
+                    cost: Number(cols[6] || 0),
+                    price: Number(cols[7] || 0),
+                    qty,
+                    min: Number(cols[9] ?? 5),
+                    max: Number(cols[10] ?? 20)
+                }));
+                added++;
+            });
+            saveData();
+            clearPendingExcelRows();
+            closeBulkAddModal();
+            renderAll();
+            showToast(`นำเข้าสินค้าจากไฟล์ ${added} รายการสำเร็จ`);
+        }
+        function downloadSampleExcelTemplate() {
+            if (!window.XLSX) return showToast('ไม่พบไลบรารี Excel', 'error');
+            const ws = XLSX.utils.aoa_to_sheet([
+                ['รหัสสินค้า', 'ชื่อสินค้า', 'หมวดหมู่', 'บริษัทที่สั่งซื้อ', 'Lot', 'EXP (YYYY-MM-DD)', 'ทุน', 'ขาย', 'คงเหลือ', 'Min', 'Max'],
+                ['MED-010', 'ตัวอย่างสินค้า A', 'ยา', 'บ.ตัวอย่าง', 'LOT-2612-010', '2027-12-31', 100, 220, 15, 5, 30]
+            ]);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Products');
+            XLSX.writeFile(wb, 'smartstock-template.xlsx');
+        }
+        function importBulkProducts() {
+            const raw = document.getElementById('bulk-textarea').value.trim();
+            if (!raw) return showToast('กรุณาวางข้อมูลสินค้า', 'error');
+            let added = 0;
+            raw.split(/\r?\n/).forEach((line, idx) => {
+                if (!line.trim()) return;
+                const cols = line.split(/\t|,/);
+                const name = (cols[1] || cols[0] || '').trim();
+                if (!name) return;
+                const sku = cols[1] ? cols[0].trim() : `SKU-${Date.now().toString().slice(-5)}`;
+                const lot = generateLotCode(idx);
+                const qty = Math.max(0, Number(cols[6] || 0));
+                products.unshift(syncProductLots({
+                    id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    sku,
+                    name,
+                    category: (cols[2] || '').trim(),
+                    supplier: (cols[3] || '').trim(),
+                    lot,
+                    exp: '',
+                    lots: [{ lot, exp: '', qty }],
+                    cost: Number(cols[4] || 0),
+                    price: Number(cols[5] || 0),
+                    qty,
+                    min: Number(cols[7] ?? 5),
+                    max: Number(cols[8] ?? 20)
+                }));
+                added++;
+            });
+            saveData();
+            closeBulkAddModal();
+            document.getElementById('bulk-textarea').value = '';
+            renderAll();
+            showToast(`นำเข้าสินค้า ${added} รายการสำเร็จ`);
+        }
+
+        function openDeleteAllModal() {
+            document.getElementById('delete-all-confirm-input').value = '';
+            document.getElementById('delete-all-modal').classList.remove('hidden');
+        }
+        function closeDeleteAllModal() { document.getElementById('delete-all-modal').classList.add('hidden'); }
+        function confirmDeleteAllProducts() {
+            if (document.getElementById('delete-all-confirm-input').value.trim() !== 'DELETE') {
+                return showToast('กรุณาพิมพ์ DELETE ให้ถูกต้อง', 'error');
+            }
+            products = [];
+            poSelectedMap.clear();
+            saveData();
+            closeDeleteAllModal();
+            renderAll();
+            showToast('ลบสินค้าทั้งหมดแล้ว', 'warn');
+        }
+
+        // BATCH IN / OUT
+        function setBatchType(type) {
+            batchType = type;
+            const inBtn = document.getElementById('btn-type-in');
+            const outBtn = document.getElementById('btn-type-out');
+            if (type === 'in') {
+                inBtn.className = 'px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white shadow-sm transition-all flex items-center gap-1.5';
+                outBtn.className = 'px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:text-gray-900 transition-all flex items-center gap-1.5';
+            } else {
+                outBtn.className = 'px-4 py-2 rounded-lg text-sm font-semibold bg-rose-600 text-white shadow-sm transition-all flex items-center gap-1.5';
+                inBtn.className = 'px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:text-gray-900 transition-all flex items-center gap-1.5';
+            }
+            renderBatchTable();
+        }
+
+        function switchBatchTool(tool) {
+            const isSearch = tool === 'search';
+            document.getElementById('batch-tool-search').classList.toggle('hidden', !isSearch);
+            document.getElementById('batch-tool-paste').classList.toggle('hidden', isSearch);
+            document.getElementById('batch-tab-search').className = isSearch
+                ? 'pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5';
+            document.getElementById('batch-tab-paste').className = !isSearch
+                ? 'pb-2.5 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'pb-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 flex items-center gap-1.5';
+        }
+
+        function handleBatchAutocomplete() {
+            const q = document.getElementById('batch-search-input').value.trim().toLowerCase();
+            const list = document.getElementById('batch-autocomplete-list');
+            if (!q) { list.classList.add('hidden'); return; }
+            autocompleteMatches = products.filter(p => (p.sku || '').toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q)).slice(0, 12);
+            autocompleteIndex = -1;
+            if (!autocompleteMatches.length) {
+                list.innerHTML = '<div class="px-4 py-2.5 text-xs text-gray-400">ไม่พบสินค้า</div>';
+                list.classList.remove('hidden');
+                return;
+            }
+            list.innerHTML = autocompleteMatches.map((p, idx) => `
+                <button type="button" onclick="addProductToBatch('${p.id}')" class="w-full px-4 py-2.5 text-left hover:bg-cream-50 flex items-center justify-between text-xs ${idx === autocompleteIndex ? 'bg-cream-100' : ''}">
+                    <div><span class="font-mono text-sage-700 font-semibold">${escapeHtml(p.sku)}</span> · <span class="font-medium text-gray-900">${escapeHtml(p.name)}</span></div>
+                    <span class="text-gray-500">คงเหลือ ${p.qty}</span>
+                </button>
+            `).join('');
+            list.classList.remove('hidden');
+        }
+
+        function handleBatchSearchKeydown(e) {
+            const list = document.getElementById('batch-autocomplete-list');
+            if (list.classList.contains('hidden')) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); autocompleteIndex = Math.min(autocompleteMatches.length - 1, autocompleteIndex + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); autocompleteIndex = Math.max(0, autocompleteIndex - 1); }
+            else if (e.key === 'Enter' && autocompleteMatches.length) {
+                e.preventDefault();
+                addProductToBatch(autocompleteMatches[Math.max(0, autocompleteIndex)].id);
+            }
+        }
+
+        function addProductToBatch(prodId, qty = 1, note = '') {
+            const p = products.find(x => x.id === prodId);
+            if (!p) return;
+            const existing = batchItems.find(x => x.productId === prodId);
+            if (existing) existing.qty += Number(qty || 1);
+            else batchItems.push({ productId: p.id, qty: Number(qty || 1), note });
+            document.getElementById('batch-search-input').value = '';
+            document.getElementById('batch-autocomplete-list').classList.add('hidden');
+            renderBatchTable();
+        }
+
+        function fillSampleBatchPaste() {
+            const sample = products.slice(0, 2).map(p => `${p.sku}\t5\tตรวจสอบรอบนี้`).join('\n');
+            document.getElementById('batch-paste-area').value = sample;
+        }
+
+        function parseBatchPaste() {
+            const raw = document.getElementById('batch-paste-area').value.trim();
+            if (!raw) return showToast('กรุณาวางรายการ', 'error');
+            let added = 0;
+            raw.split(/\r?\n/).forEach(line => {
+                if (!line.trim()) return;
+                const cols = line.split(/\t|,/);
+                const key = (cols[0] || '').trim().toLowerCase();
+                const qty = Math.max(1, Number(cols[1] || 1));
+                const note = (cols[2] || '').trim();
+                const p = products.find(x => (x.sku || '').toLowerCase() === key || (x.name || '').toLowerCase().includes(key));
+                if (p) { addProductToBatch(p.id, qty, note); added++; }
+            });
+            showToast(`ดึงเข้าใบงาน ${added} รายการ`);
+        }
+
+        function renderBatchTable() {
+            const tbody = document.getElementById('batch-tbody');
+            document.getElementById('batch-count-label').textContent = batchItems.length;
+            document.getElementById('batch-summary-items').textContent = batchItems.length;
+            document.getElementById('batch-summary-qty').textContent = batchItems.reduce((s, i) => s + Number(i.qty || 0), 0);
+
+            if (!batchItems.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-gray-400">ยังไม่มีรายการในใบงาน กรุณาค้นหาหรือวางข้อมูลจาก Excel ด้านบน</td></tr>';
+                document.getElementById('batch-warning-badge').classList.add('hidden');
+                return;
+            }
+
+            let hasWarn = false;
+            tbody.innerHTML = batchItems.map((item, i) => {
+                const p = products.find(x => x.id === item.productId);
+                if (!p) return '';
+                const oldQty = Number(p.qty || 0);
+                const delta = Number(item.qty || 0);
+                const newQty = batchType === 'in' ? oldQty + delta : oldQty - delta;
+                const isInvalid = batchType === 'out' && newQty < 0;
+                if (isInvalid) hasWarn = true;
+                return `
+                    <tr class="${isInvalid ? 'bg-red-50/70' : ''}">
+                        <td class="px-2 py-2.5 text-center text-xs text-gray-500">${i + 1}</td>
+                        <td class="px-2 py-2.5 font-medium">${escapeHtml(p.sku)} · ${escapeHtml(p.name)}</td>
+                        <td class="px-2 py-2.5 text-center">${oldQty}</td>
+                        <td class="px-2 py-2.5 text-center">
+                            <input type="number" min="1" value="${delta}" onchange="updateBatchQty(${i}, this.value)" class="w-20 px-2 py-1 border border-cream-300 rounded-lg text-center text-sm">
+                        </td>
+                        <td class="px-2 py-2.5 text-center font-bold ${isInvalid ? 'text-red-600' : 'text-sage-700'}">${newQty}</td>
+                        <td class="px-2 py-2.5">
+                            <input type="text" value="${escapeHtml(item.note || '')}" onchange="batchItems[${i}].note = this.value" class="w-full px-2 py-1 border border-cream-300 rounded-lg text-xs">
+                        </td>
+                        <td class="px-2 py-2.5 text-center">
+                            <button type="button" onclick="removeBatchItem(${i})" class="text-red-600 hover:bg-red-50 p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            document.getElementById('batch-warning-badge').classList.toggle('hidden', !hasWarn);
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function updateBatchQty(i, val) { batchItems[i].qty = Math.max(1, Number(val || 1)); renderBatchTable(); }
+        function removeBatchItem(i) { batchItems.splice(i, 1); renderBatchTable(); }
+        function clearBatchItems() { batchItems = []; renderBatchTable(); }
+
+        function confirmBatchSubmit() {
+            if (!batchItems.length) return showToast('ไม่มีรายการในใบงาน', 'error');
+            for (const item of batchItems) {
+                const p = products.find(x => x.id === item.productId);
+                if (!p) continue;
+                if (batchType === 'out' && Number(p.qty) < Number(item.qty)) {
+                    return showToast(`สินค้า "${p.name}" คงเหลือไม่พอเบิก`, 'error');
+                }
+            }
+            const docNo = document.getElementById('batch-doc-no').value.trim() || 'DOC';
+            const user = document.getElementById('batch-user').value.trim() || 'เจ้าหน้าที่';
+            const docNote = document.getElementById('batch-note').value.trim();
+            const now = new Date().toLocaleString('th-TH');
+
+            batchItems.forEach(item => {
+                const p = products.find(x => x.id === item.productId);
+                if (!p) return;
+                syncProductLots(p);
+                let qtyLeft = Number(item.qty);
+                if (batchType === 'in') {
+                    p.lots.push({ lot: generateLotCode(), exp: '', qty: qtyLeft });
+                } else {
+                    // FEFO deduction
+                    p.lots.sort((a, b) => {
+                        if (!a.exp && !b.exp) return 0;
+                        if (!a.exp) return 1;
+                        if (!b.exp) return -1;
+                        return a.exp.localeCompare(b.exp);
+                    });
+                    for (const l of p.lots) {
+                        if (qtyLeft <= 0) break;
+                        const take = Math.min(Number(l.qty || 0), qtyLeft);
+                        l.qty = Number(l.qty || 0) - take;
+                        qtyLeft -= take;
+                    }
+                }
+                syncProductLots(p);
+
+                historyLogs.unshift({
+                    id: 'h_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    time: now,
+                    docNo,
+                    type: batchType,
+                    productId: p.id,
+                    sku: p.sku,
+                    productName: p.name,
+                    qty: Number(item.qty),
+                    balanceAfter: p.qty,
+                    user,
+                    note: [docNote, item.note].filter(Boolean).join(' / ')
+                });
+            });
+
+            saveData();
+            batchItems = [];
+            generateDocNos();
+            renderAll();
+            showToast('บันทึกใบงานเรียบร้อยแล้ว');
+        }
+
+        // PO / RFQ
+        function switchPOSubTab(sub) {
+            const isCat = sub === 'catalog';
+            document.getElementById('po-subtab-catalog').classList.toggle('hidden', !isCat);
+            document.getElementById('po-subtab-summary').classList.toggle('hidden', isCat);
+            document.getElementById('po-subtab-btn-catalog').className = isCat
+                ? 'px-4 py-2 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-1.5';
+            document.getElementById('po-subtab-btn-summary').className = !isCat
+                ? 'px-4 py-2 text-sm font-semibold border-b-2 border-sage-600 text-sage-700 flex items-center gap-1.5'
+                : 'px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 flex items-center gap-1.5';
+            renderPOSummaryTable();
+        }
+
+        function populatePOSupplierFilter() {
+            const sups = [...new Set(products.map(p => p.supplier).filter(Boolean))];
+            const sel = document.getElementById('po-supplier-filter');
+            const cur = sel.value;
+            sel.innerHTML = '<option value="">ทุกบริษัท</option>' + sups.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+            sel.value = cur;
+        }
+
+        function renderPOCatalogTable() {
+            const q = (document.getElementById('po-catalog-search').value || '').toLowerCase().trim();
+            const sup = document.getElementById('po-supplier-filter').value;
+            const list = products.filter(p => {
+                const mSup = !sup || p.supplier === sup;
+                const mQ = !q || (p.sku || '').toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q) || (p.supplier || '').toLowerCase().includes(q);
+                return mSup && mQ;
+            });
+
+            document.getElementById('po-catalog-tbody').innerHTML = list.map(p => {
+                const checked = poSelectedMap.has(p.id);
+                const suggested = Math.max(1, Number(p.max || 10) - Number(p.qty || 0));
+                const entry = poSelectedMap.get(p.id) || { qty: suggested, cost: Number(p.cost || 0) };
+                return `
+                    <tr class="${checked ? 'bg-sage-50/60' : ''}">
+                        <td class="px-2 py-2.5 text-center"><input type="checkbox" ${checked ? 'checked' : ''} onchange="togglePOSelect('${p.id}', this.checked, ${suggested}, ${Number(p.cost || 0)})" class="w-4 h-4 accent-sage-600"></td>
+                        <td class="px-2 py-2.5 font-mono text-xs">${escapeHtml(p.sku)}</td>
+                        <td class="px-2 py-2.5 font-medium">${escapeHtml(p.name)}</td>
+                        <td class="px-2 py-2.5 text-xs text-gray-600">${escapeHtml(p.supplier || '-')}</td>
+                        <td class="px-2 py-2.5 text-center text-xs">${p.qty} / ${p.min} / ${p.max}</td>
+                        <td class="px-2 py-2.5 text-center"><input type="number" min="1" value="${entry.qty}" onchange="setPOQty('${p.id}', this.value, ${Number(p.cost || 0)})" class="w-20 px-2 py-1 border border-cream-300 rounded-lg text-center text-xs"></td>
+                        <td class="px-2 py-2.5 text-right text-xs">${formatMoney(p.cost)}</td>
+                    </tr>
+                `;
+            }).join('') || '<tr><td colspan="7" class="py-8 text-center text-gray-400">ไม่พบสินค้า</td></tr>';
+
+            document.getElementById('po-catalog-selected-count').textContent = poSelectedMap.size;
+            document.getElementById('po-subtab-count').textContent = poSelectedMap.size;
+        }
+
+        function togglePOSelect(id, checked, suggestedQty, cost) {
+            if (checked) poSelectedMap.set(id, { qty: suggestedQty, cost });
+            else poSelectedMap.delete(id);
+            renderPOCatalogTable();
+            renderPOSummaryTable();
+        }
+
+        function setPOQty(id, qty, cost) {
+            const q = Math.max(1, Number(qty || 1));
+            const cur = poSelectedMap.get(id) || { qty: q, cost };
+            cur.qty = q;
+            poSelectedMap.set(id, cur);
+            renderPOSummaryTable();
+        }
+
+        function toggleSelectAllPOCatalog(checked) {
+            const q = (document.getElementById('po-catalog-search').value || '').toLowerCase().trim();
+            const sup = document.getElementById('po-supplier-filter').value;
+            products.filter(p => (!sup || p.supplier === sup) && (!q || (p.name || '').toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q)))
+                .forEach(p => {
+                    if (checked) poSelectedMap.set(p.id, { qty: Math.max(1, Number(p.max || 10) - Number(p.qty || 0)), cost: Number(p.cost || 0) });
+                    else poSelectedMap.delete(p.id);
+                });
+            renderPOCatalogTable();
+            renderPOSummaryTable();
+        }
+
+        function loadLowStockToPO() {
+            poSelectedMap.clear();
+            products.filter(p => Number(p.qty || 0) <= Number(p.min || 0)).forEach(p => {
+                poSelectedMap.set(p.id, { qty: Math.max(1, Number(p.max || 10) - Number(p.qty || 0)), cost: Number(p.cost || 0) });
+            });
+            renderPOCatalogTable();
+            renderPOSummaryTable();
+            showToast(`ดึงสินค้าใกล้หมด ${poSelectedMap.size} รายการ`);
+        }
+
+        function clearPOItems() {
+            poSelectedMap.clear();
+            renderPOCatalogTable();
+            renderPOSummaryTable();
+        }
+
+        function renderPOSummaryTable() {
+            const tbody = document.getElementById('po-tbody');
+            const rows = [...poSelectedMap.entries()].map(([id, entry]) => ({ p: products.find(x => x.id === id), entry })).filter(x => x.p);
+            let totalAmt = 0;
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="py-12 text-center text-gray-400">ยังไม่ได้เลือกรายการสินค้า กรุณาติ๊กเลือกจากแท็บ "ติ๊กเลือกรายการสินค้า"</td></tr>';
+                document.getElementById('po-total-items').textContent = 0;
+                document.getElementById('po-total-amount').textContent = formatMoney(0);
+                return;
+            }
+
+            tbody.innerHTML = rows.map(({ p, entry }, idx) => {
+                const lineTotal = Number(entry.qty) * Number(p.cost || 0);
+                totalAmt += lineTotal;
+                return `
+                    <tr>
+                        <td class="px-2 py-2.5 text-center text-xs">${idx + 1}</td>
+                        <td class="px-2 py-2.5 font-medium">${escapeHtml(p.name)}</td>
+                        <td class="px-2 py-2.5 text-xs text-gray-600">${escapeHtml(p.supplier || '-')}</td>
+                        <td class="px-2 py-2.5 text-center text-xs">${p.qty} / ${p.min} / ${p.max}</td>
+                        <td class="px-2 py-2.5 text-center font-semibold">${entry.qty}</td>
+                        <td class="px-2 py-2.5 text-right text-xs">${formatMoney(p.cost)}</td>
+                        <td class="px-2 py-2.5 text-right font-semibold">${formatMoney(lineTotal)}</td>
+                        <td class="px-2 py-2.5 text-center"><button type="button" onclick="togglePOSelect('${p.id}', false)" class="text-red-600 p-1"><i data-lucide="x" class="w-4 h-4"></i></button></td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('po-total-items').textContent = rows.length;
+            document.getElementById('po-total-amount').textContent = formatMoney(totalAmt);
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // PRINT PREVIEW (Supports iframe bypass)
+        let lastPrintableHtml = '';
+        const PRINT_LOGO_SVG = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2F6358" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 2.5 20 7v10l-8 4.5L4 17V7l8-4.5Z"/><path d="M12 12 20 7"/><path d="M12 12v9.5"/><path d="M12 12 4 7"/><circle cx="17.5" cy="6.5" r="2.2" fill="#2F6358" stroke="none"/></svg>`;
+        function buildPOPageHtml(docType, docNo, requester, supplierName, items) {
+            return `
+                <div class="po-print-page" style="margin-bottom:28px;border-bottom:1px dashed #ccc;padding-bottom:20px;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+                        <div style="width:38px;height:38px;border-radius:10px;background:#F0F5F3;border:1px solid #DDEAE5;display:flex;align-items:center;justify-content:center;">${PRINT_LOGO_SVG}</div>
+                        <div>
+                            <h1 style="font-size:20px;font-weight:700;margin:0;line-height:1.2;">${escapeHtml(docType)}</h1>
+                            <div style="font-size:11px;color:#2F6358;font-weight:600;">SmartStock</div>
+                        </div>
+                    </div>
+                    <p style="font-size:12px;color:#444;margin:0 0 12px;">
+                        เลขที่: <strong>${escapeHtml(docNo)}</strong> | วันที่: ${new Date().toLocaleDateString('th-TH')} | ผู้จัดทำ: ${escapeHtml(requester)}
+                        ${supplierName ? ` | บริษัทผู้ขาย: <strong>${escapeHtml(supplierName)}</strong>` : ''}
+                    </p>
+                    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                        <thead>
+                            <tr style="background:#f3f1ea;">
+                                <th style="border:1px solid #999;padding:6px;width:6%;">#</th>
+                                <th style="border:1px solid #999;padding:6px;width:16%;text-align:left;">รหัส</th>
+                                <th style="border:1px solid #999;padding:6px;text-align:left;">รายการสินค้า</th>
+                                <th style="border:1px solid #999;padding:6px;width:22%;text-align:left;">บริษัท</th>
+                                <th style="border:1px solid #999;padding:6px;width:12%;text-align:center;">จำนวน</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.map(({ p, entry }, i) => `
+                                <tr>
+                                    <td style="border:1px solid #999;padding:6px;text-align:center;">${i + 1}</td>
+                                    <td style="border:1px solid #999;padding:6px;">${escapeHtml(p.sku)}</td>
+                                    <td style="border:1px solid #999;padding:6px;">${escapeHtml(p.name)}</td>
+                                    <td style="border:1px solid #999;padding:6px;">${escapeHtml(p.supplier || '-')}</td>
+                                    <td style="border:1px solid #999;padding:6px;text-align:center;">${entry.qty}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                    <div style="margin-top:36px;display:flex;justify-content:space-between;font-size:12px;">
+                        <div>ลงชื่อ _______________________ ผู้จัดทำ</div>
+                        <div>ลงชื่อ _______________________ ผู้อนุมัติ / กรรมการบริหาร</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function printPODocument(splitBySupplier = false) {
+            const rows = [...poSelectedMap.entries()].map(([id, entry]) => ({ p: products.find(x => x.id === id), entry })).filter(x => x.p);
+            if (!rows.length) return showToast('ยังไม่มีรายการในใบสั่งซื้อ', 'error');
+            const docNo = document.getElementById('po-doc-no').value || 'PO';
+            const docType = document.getElementById('po-doc-type').value;
+            const requester = document.getElementById('po-requester').value;
+
+            let html = '';
+            if (splitBySupplier) {
+                const groups = {};
+                rows.forEach(r => {
+                    const key = r.p.supplier || 'ไม่ระบุบริษัท';
+                    if (!groups[key]) groups[key] = [];
+                    groups[key].push(r);
+                });
+                Object.entries(groups).forEach(([sup, items], idx) => {
+                    html += buildPOPageHtml(docType, `${docNo}-${String(idx + 1).padStart(2, '0')}`, requester, sup, items);
+                });
+            } else {
+                html = buildPOPageHtml(docType, docNo, requester, '', rows);
+            }
+
+            lastPrintableHtml = html;
+            document.getElementById('print-area').innerHTML = html;
+            document.getElementById('print-preview-content').innerHTML = html;
+            document.getElementById('print-preview-modal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+        function closePrintPreviewModal() { document.getElementById('print-preview-modal').classList.add('hidden'); }
+        function triggerDirectPrint() { window.print(); }
+        function openPrintPopupWindow() {
+            const win = window.open('', '_blank', 'width=900,height=700');
+            if (!win) return showToast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณากด "บันทึกไฟล์พิมพ์ (.html)"', 'warn');
+            win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>พิมพ์เอกสาร</title><style>body{font-family:Sarabun,sans-serif;padding:24px;}@media print{.po-print-page{page-break-after:always;border-bottom:none!important;}.po-print-page:last-child{page-break-after:auto;}}</style></head><body>${lastPrintableHtml}<script>window.onload=()=>window.print();<\/script></body></html>`);
+            win.document.close();
+        }
+        function downloadPrintableHTML() {
+            const doc = `<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ใบขอราคา-ใบสั่งซื้อ</title><style>body{font-family:Sarabun,sans-serif;padding:24px;}@media print{.po-print-page{page-break-after:always;border-bottom:none!important;}.po-print-page:last-child{page-break-after:auto;}}</style></head><body>${lastPrintableHtml}</body></html>`;
+            downloadFile(doc, `smartstock-po-${Date.now()}.html`, 'text/html;charset=utf-8;');
+            showToast('ดาวน์โหลดไฟล์สำหรับพิมพ์เรียบร้อย');
+        }
+
+        // HISTORY
+        function renderHistoryTable() {
+            const q = (document.getElementById('hist-search').value || '').toLowerCase().trim();
+            const type = document.getElementById('hist-type-filter').value;
+            const rows = historyLogs.filter(h => {
+                const mType = !type || h.type === type;
+                const mQ = !q || (h.docNo || '').toLowerCase().includes(q) || (h.sku || '').toLowerCase().includes(q) || (h.productName || '').toLowerCase().includes(q) || (h.user || '').toLowerCase().includes(q);
+                return mType && mQ;
+            });
+
+            const tbody = document.getElementById('history-tbody');
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-gray-400">ยังไม่มีประวัติความเคลื่อนไหว</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rows.map(h => `
+                <tr>
+                    <td class="px-2 py-2.5 text-xs text-gray-500">${escapeHtml(h.time)}</td>
+                    <td class="px-2 py-2.5 font-mono text-xs">${escapeHtml(h.docNo)}</td>
+                    <td class="px-2 py-2.5 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${h.type === 'in' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                            ${h.type === 'in' ? 'รับเข้า' : 'เบิกออก'}
+                        </span>
+                    </td>
+                    <td class="px-2 py-2.5 text-xs font-medium">${escapeHtml(h.sku)} · ${escapeHtml(h.productName)}</td>
+                    <td class="px-2 py-2.5 text-center font-bold ${h.type === 'in' ? 'text-emerald-700' : 'text-rose-700'}">${h.type === 'in' ? '+' : '-'}${h.qty}</td>
+                    <td class="px-2 py-2.5 text-center text-xs">${h.balanceAfter}</td>
+                    <td class="px-2 py-2.5 text-xs text-gray-600">${escapeHtml(h.user)} ${h.note ? `<span class="text-gray-400">(${escapeHtml(h.note)})</span>` : ''}</td>
+                    <td class="px-2 py-2.5 text-center">
+                        <button type="button" onclick="openHistoryModal('${h.id}')" class="p-1.5 text-gray-600 hover:bg-cream-100 rounded-lg"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function openHistoryModal(id) {
+            const h = historyLogs.find(x => x.id === id);
+            if (!h) return;
+            document.getElementById('hist-edit-id').value = h.id;
+            document.getElementById('hist-edit-user').value = h.user || '';
+            document.getElementById('hist-edit-note').value = h.note || '';
+            document.getElementById('history-modal').classList.remove('hidden');
+        }
+        function closeHistoryModal() { document.getElementById('history-modal').classList.add('hidden'); }
+        function saveHistoryEdit() {
+            const id = document.getElementById('hist-edit-id').value;
+            const h = historyLogs.find(x => x.id === id);
+            if (!h) return;
+            h.user = document.getElementById('hist-edit-user').value.trim();
+            h.note = document.getElementById('hist-edit-note').value.trim();
+            saveData();
+            closeHistoryModal();
+            renderHistoryTable();
+            showToast('แก้ไขประวัติเรียบร้อย');
+        }
+
+        // EXPORT / BACKUP
+        function downloadFile(content, filename, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportBackupJSON() {
+            const nowIso = new Date().toISOString();
+            downloadFile(JSON.stringify({ products, historyLogs, exportedAt: nowIso }, null, 2), `smartstock-backup-${Date.now()}.json`, 'application/json');
+            localStorage.setItem(STORAGE_KEYS.lastBackup, nowIso);
+            checkBackupReminder();
+            showToast('ดาวน์โหลดไฟล์สำรองแล้ว');
+        }
+
+        function importBackupJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    if (Array.isArray(data.products)) products = data.products.map(syncProductLots);
+                    if (Array.isArray(data.historyLogs)) historyLogs = data.historyLogs;
+                    saveData();
+                    localStorage.setItem(STORAGE_KEYS.lastBackup, new Date().toISOString());
+                    checkBackupReminder();
+                    renderAll();
+                    showToast('กู้คืนข้อมูลสำเร็จ');
+                } catch {
+                    showToast('ไฟล์สำรองไม่ถูกต้อง', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function exportProductsCSV() {
+            const header = ['SKU', 'Name', 'Category', 'Supplier', 'Lot', 'EXP', 'Cost', 'Price', 'Qty', 'Min', 'Max'];
+            const rows = products.map(p => [p.sku, p.name, p.category, p.supplier, p.lot, p.exp, p.cost, p.price, p.qty, p.min, p.max].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+            downloadFile('\uFEFF' + [header.join(','), ...rows].join('\n'), `smartstock-products-${Date.now()}.csv`, 'text/csv;charset=utf-8;');
+        }
+
+        function exportHistoryCSV() {
+            const header = ['Time', 'DocNo', 'Type', 'SKU', 'Name', 'Qty', 'BalanceAfter', 'User', 'Note'];
+            const rows = historyLogs.map(h => [h.time, h.docNo, h.type, h.sku, h.productName, h.qty, h.balanceAfter, h.user, h.note].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+            downloadFile('\uFEFF' + [header.join(','), ...rows].join('\n'), `smartstock-history-${Date.now()}.csv`, 'text/csv;charset=utf-8;');
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
